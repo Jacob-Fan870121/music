@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>叢林迷宮：五聲音階大逃脫</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #062006;
+            color: #e0f0e0;
+            font-family: "Microsoft JhengHei", sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            max-width: 900px;
+            height: 650px;
+            margin: 0 auto;
+            background: radial-gradient(circle at center, #1a4d1a 0%, #062006 100%);
+            border: 8px solid #2d4a2d;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+        }
+
+        .jungle-gate {
+            position: absolute;
+            top: -100%; left: 0; width: 100%; height: 100%;
+            background: #2d1b0f;
+            background-image: repeating-linear-gradient(90deg, #3d2b1f 0%, #3d2b1f 10%, #2d1b0f 10%, #2d1b0f 11%);
+            z-index: 500;
+            transition: top 1.5s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex; align-items: center; justify-content: center;
+            border-bottom: 10px solid #1a100a;
+            box-shadow: 0 10px 50px rgba(0,0,0,0.9);
+            pointer-events: none;
+        }
+        .jungle-gate.active {
+            top: 0;
+            pointer-events: auto;
+        }
+
+        .note-card {
+            width: 48px; height: 62px;
+            background: #e6cc80; color: #2d4a2d;
+            border-radius: 8px; display: flex; align-items: center; justify-content: center;
+            font-size: 0.95rem; font-weight: 900; cursor: grab;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.4); border: 2px solid #b3a376;
+            touch-action: none; z-index: 60;
+        }
+        .sign-card {
+            width: 38px; height: 38px;
+            background: #d4af37; color: #1a2e1a;
+            border-radius: 6px; display: flex; align-items: center; justify-content: center;
+            font-size: 1.1rem; font-weight: 900; cursor: grab;
+            box-shadow: 0 3px 6px rgba(0,0,0,0.4); border: 2px solid #b8860b;
+            touch-action: none; z-index: 60;
+        }
+
+        .slot-group {
+            display: flex; flex-direction: column; align-items: center; gap: 8px;
+        }
+        .slot-main {
+            width: 60px; height: 75px;
+            border: 3px dashed #4d634d; border-radius: 12px;
+            background: rgba(0,40,0,0.4); display: flex; align-items: center; justify-content: center;
+        }
+        .slot-sign {
+            width: 42px; height: 42px;
+            border: 2px dashed #4d634d; border-radius: 8px;
+            background: rgba(0,30,0,0.6); display: flex; align-items: center; justify-content: center;
+        }
+
+        .bank-section {
+            width: 95%; background: rgba(0,0,0,0.4);
+            border-radius: 15px; padding: 12px 8px; border: 1px solid rgba(255,255,255,0.1);
+            display: flex; gap: 0; align-items: stretch;
+        }
+        .bank-column-left { flex: 7; display: flex; flex-direction: column; border-right: 1px solid #1a301a; }
+        .bank-column-right { flex: 3; display: flex; flex-direction: column; }
+        .bank-row { display: flex; justify-content: center; gap: 5px; flex-wrap: nowrap; padding: 0 5px; }
+        .bank-label { font-size: 0.65rem; color: #aabfaa; font-weight: bold; text-align: center; margin-bottom: 6px; letter-spacing: 1px; opacity: 0.8; }
+
+        .shake { animation: shake 0.5s infinite; }
+        @keyframes shake {
+            0% { transform: translate(1px, 1px); }
+            50% { transform: translate(-2px, -1px); }
+            100% { transform: translate(0px, 0px); }
+        }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(4, 20, 4, 0.95); z-index: 600;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+
+        #trash-can {
+            position: absolute; right: 20px; bottom: 20px;
+            width: 65px; height: 65px; border-radius: 50%;
+            background: rgba(100, 20, 20, 0.7); border: 2px solid #ff4444;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            color: #ff4444; font-size: 0.6rem; z-index: 40; transition: all 0.3s;
+        }
+        #trash-can.hover { background: rgba(220, 20, 20, 0.9); transform: scale(1.1); box-shadow: 0 0 20px #ff4444; }
+
+        /* 特殊對話框樣式 */
+        .challenge-dialog {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: #1a301a; border: 4px solid #d4af37; border-radius: 20px;
+            padding: 30px; z-index: 700; width: 80%; max-width: 400px;
+            box-shadow: 0 0 50px rgba(0,0,0,1); text-align: center;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen">
+
+    <div id="game-container">
+        <!-- 頂部資訊區 -->
+        <div class="absolute top-0 w-full p-4 flex justify-between items-center z-50 bg-green-950 border-b border-green-800">
+            <div class="text-lg font-bold">探險分數: <span id="score-display" class="text-yellow-400">0</span></div>
+            <div class="text-xl text-yellow-400 font-mono" id="timer-display">05:00</div>
+        </div>
+
+        <!-- 遊戲主舞台 -->
+        <div id="play-area" class="w-full h-full pt-16 flex flex-col items-center px-4">
+            <div id="question-text" class="text-lg font-bold mb-4 text-center bg-green-900/80 p-3 rounded-xl border border-green-500 w-full text-white shadow-lg">
+                準備進入叢林...
+            </div>
+
+            <div class="flex justify-center gap-3 mb-6" id="slots-container"></div>
+
+            <div id="bank-ui" class="bank-section mb-6 shadow-inner">
+                <div class="bank-column-left">
+                    <div class="bank-label">唱名符石</div>
+                    <div class="bank-row" id="main-bank"></div>
+                </div>
+                <div class="bank-column-right">
+                    <div class="bank-label">變音記號</div>
+                    <div class="bank-row" id="sign-bank"></div>
+                </div>
+            </div>
+
+            <button id="submit-btn" class="px-16 py-3 bg-lime-700 hover:bg-lime-600 text-white rounded-xl text-xl font-bold shadow-2xl active:scale-95 border-b-4 border-lime-950 transition-all z-40">
+                驗 證 音 階 封 印
+            </button>
+        </div>
+
+        <!-- 提早通關提示框 -->
+        <div id="early-finish-dialog" class="challenge-dialog hidden">
+            <h3 class="text-2xl font-black text-yellow-400 mb-4">🏆 實力驚人！</h3>
+            <p class="text-white mb-6">你已經獲得 100 分，足夠解開叢林封印了！</p>
+            <div class="flex flex-col gap-3">
+                <button id="btn-finish-now" class="bg-lime-600 hover:bg-lime-500 text-green-950 font-bold py-3 rounded-lg">直接提早通關</button>
+                <button id="btn-keep-playing" class="bg-transparent border-2 border-white hover:bg-white/10 text-white font-bold py-3 rounded-lg text-sm">追求極限 (繼續答題)</button>
+            </div>
+        </div>
+
+        <div id="trash-can">
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18m-2 0v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6m3 0V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"></path></svg>
+            <span class="mt-1 font-bold">回收</span>
+        </div>
+
+        <div id="jungle-gate" class="jungle-gate">
+            <div class="flex flex-col items-center">
+                <div class="text-6xl font-black text-lime-400 mb-4 tracking-[0.4em] drop-shadow-[0_5px_15px_rgba(0,0,0,1)] text-center">封印解除</div>
+                <div class="text-white text-xl font-bold bg-black/40 px-6 py-2 rounded-full">你已成功逃脫！</div>
+            </div>
+        </div>
+
+        <div id="overlay" class="overlay">
+            <h1 class="text-5xl font-black mb-6 text-lime-500 drop-shadow-lg text-center">五聲音階大逃脫</h1>
+            <div id="game-info" class="text-green-100 mb-10 text-center max-w-md bg-green-900/40 p-6 rounded-2xl border border-green-700">
+                <p class="mb-4 text-lg text-yellow-400 font-bold">🎯 最終挑戰：獲取 100 分即可提早通關！</p>
+                <ul class="text-left space-y-2">
+                    <li>• 下方空格放「唱名」，上方空格放「變音」符石</li>
+                    <li>• 完成起音到尾音的循環 (共六個音)</li>
+                    <li>• 答對一題得 10 分，加油！</li>
+                </ul>
+            </div>
+            <div id="final-stats" class="hidden mb-10 text-center scale-110">
+                <p class="text-4xl font-black text-white mb-2">最終得分：<span id="final-score" class="text-yellow-400">0</span></p>
+                <p id="result-msg" class="text-xl font-bold text-lime-400"></p>
+            </div>
+            <button id="start-btn" class="px-20 py-6 bg-lime-600 text-green-950 rounded-2xl text-3xl font-black hover:bg-lime-500 shadow-[0_10px_0_rgb(45,85,45)] active:translate-y-2 active:shadow-none transition-all">踏入叢林</button>
+        </div>
+    </div>
+
+    <script>
+        const MODE_NAMES = ["宮調式", "商調式", "角調式", "徵調式", "羽調式"];
+        const MAIN_NOTES = ["Do", "Re", "Mi", "Fa", "Sol", "La", "Si"];
+        const SIGNS = ["♯", "♭", "♮"];
+        const CHROMATIC_INDEX = { "Do": 0, "♯Do": 1, "♭Re": 1, "Re": 2, "♯Re": 3, "♭Mi": 3, "Mi": 4, "Fa": 5, "♯Fa": 6, "♭Sol": 6, "Sol": 7, "♯Sol": 8, "♭La": 8, "La": 9, "♯La": 10, "♭Si": 10, "Si": 11 };
+
+        let score = 0;
+        let timeLeft = 300;
+        let timerInterval = null;
+        let currentQuestion = null;
+        let audioCtx = null;
+        let draggedElement = null;
+        let earlyFinishPrompted = false;
+
+        const scoreDisplay = document.getElementById('score-display');
+        const timerDisplay = document.getElementById('timer-display');
+        const questionText = document.getElementById('question-text');
+        const overlay = document.getElementById('overlay');
+        const mainBank = document.getElementById('main-bank');
+        const signBank = document.getElementById('sign-bank');
+        const submitBtn = document.getElementById('submit-btn');
+        const trashCan = document.getElementById('trash-can');
+        const jungleGate = document.getElementById('jungle-gate');
+        const slotsContainer = document.getElementById('slots-container');
+        const playArea = document.getElementById('play-area');
+        const earlyFinishDialog = document.getElementById('early-finish-dialog');
+
+        function initSlots() {
+            slotsContainer.innerHTML = '';
+            for(let i=0; i<6; i++) {
+                const group = document.createElement('div');
+                group.className = 'slot-group';
+                group.innerHTML = `<div class="slot-sign" data-slot-type="sign" data-index="${i}"></div><div class="slot-main" data-slot-type="main" data-index="${i}"></div>`;
+                slotsContainer.appendChild(group);
+            }
+        }
+
+        function playSound(freq) {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.setValueAtTime(freq || 440, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.3);
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+        }
+
+        document.getElementById('start-btn').onclick = () => {
+            overlay.classList.add('hidden');
+            jungleGate.classList.remove('active');
+            playArea.classList.remove('hidden');
+            trashCan.classList.remove('hidden');
+            earlyFinishDialog.classList.add('hidden');
+            initSlots();
+            score = 0; timeLeft = 300;
+            earlyFinishPrompted = false;
+            scoreDisplay.textContent = score;
+            startTimer();
+            nextQuestion();
+            playSound(523);
+        };
+
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                const m = Math.floor(timeLeft / 60).toString().padStart(2, '0');
+                const s = (timeLeft % 60).toString().padStart(2, '0');
+                timerDisplay.textContent = `${m}:${s}`;
+                if (timeLeft <= 0) endGame();
+            }, 1000);
+        }
+
+        function createTile(name, type) {
+            const el = document.createElement('div');
+            el.className = type === 'main' ? 'note-card' : 'sign-card';
+            el.textContent = name;
+            el.dataset.type = type;
+            setupDragging(el);
+            return el;
+        }
+
+        function getCorrectSemitones(startNote, modeName) {
+            const intervals = [2, 2, 3, 2, 3];
+            const modeShift = MODE_NAMES.indexOf(modeName);
+            let startIdx = CHROMATIC_INDEX[startNote];
+            let correctSemitones = [startIdx];
+            let current = startIdx;
+            for(let i=0; i<4; i++) {
+                current = (current + intervals[(modeShift + i) % 5]) % 12;
+                correctSemitones.push(current);
+            }
+            correctSemitones.push(startIdx);
+            return correctSemitones;
+        }
+
+        function nextQuestion() {
+            const startPool = ["Do", "Re", "Mi", "Sol", "La"];
+            const startNote = startPool[Math.floor(Math.random() * startPool.length)];
+            const modeName = MODE_NAMES[Math.floor(Math.random() * MODE_NAMES.length)];
+            currentQuestion = { startNote, modeName, correctSemitones: getCorrectSemitones(startNote, modeName) };
+            questionText.textContent = `🔑 當前任務：排列「以 ${startNote} 為起音的 ${modeName}」完整音階`;
+            document.querySelectorAll('.slot-main, .slot-sign').forEach(s => s.innerHTML = '');
+            mainBank.innerHTML = ''; signBank.innerHTML = '';
+            MAIN_NOTES.forEach(n => mainBank.appendChild(createTile(n, 'main')));
+            SIGNS.forEach(s => signBank.appendChild(createTile(s, 'sign')));
+        }
+
+        function setupDragging(el) {
+            const startDrag = (x, y) => {
+                draggedElement = el;
+                if (!el.parentElement.classList.contains('slot-main') && !el.parentElement.classList.contains('slot-sign')) {
+                    const clone = createTile(el.textContent, el.dataset.type);
+                    el.after(clone);
+                }
+                el.style.position = 'absolute';
+                el.style.zIndex = '1000';
+                moveDrag(x, y);
+            };
+            el.onmousedown = (e) => startDrag(e.clientX, e.clientY);
+            el.ontouchstart = (e) => { e.preventDefault(); startDrag(e.touches[0].clientX, e.touches[0].clientY); };
+        }
+
+        function moveDrag(x, y) {
+            if (!draggedElement) return;
+            const containerRect = document.getElementById('game-container').getBoundingClientRect();
+            draggedElement.style.left = (x - containerRect.left - (draggedElement.offsetWidth/2)) + 'px';
+            draggedElement.style.top = (y - containerRect.top - (draggedElement.offsetHeight/2)) + 'px';
+            const tr = trashCan.getBoundingClientRect();
+            if (x > tr.left && x < tr.right && y > tr.top && y < tr.bottom) trashCan.classList.add('hover');
+            else trashCan.classList.remove('hover');
+        }
+
+        document.addEventListener('mousemove', (e) => moveDrag(e.clientX, e.clientY));
+        document.addEventListener('touchmove', (e) => { if(e.touches.length > 0) moveDrag(e.touches[0].clientX, e.touches[0].clientY); }, {passive: false});
+
+        const endDrag = (e) => {
+            if (!draggedElement) return;
+            const x = e.clientX || (e.changedTouches ? e.changedTouches[0].clientX : 0);
+            const y = e.clientY || (e.changedTouches ? e.changedTouches[0].clientY : 0);
+            const tr = trashCan.getBoundingClientRect();
+            if (x > tr.left && x < tr.right && y > tr.top && y < tr.bottom) {
+                draggedElement.remove();
+                trashCan.classList.remove('hover');
+                playSound(300);
+                draggedElement = null; return;
+            }
+            let target = null;
+            const typeNeeded = draggedElement.dataset.type === 'main' ? 'main' : 'sign';
+            document.querySelectorAll(`.slot-${typeNeeded}`).forEach(slot => {
+                const r = slot.getBoundingClientRect();
+                if (x > r.left && x < r.right && y > r.top && y < r.bottom) target = slot;
+            });
+            if (target) {
+                if (target.firstChild) target.firstChild.remove();
+                target.appendChild(draggedElement);
+                draggedElement.style.position = 'static';
+                playSound(659);
+            } else { draggedElement.remove(); }
+            trashCan.classList.remove('hover');
+            draggedElement = null;
+        };
+
+        document.addEventListener('mouseup', endDrag);
+        document.addEventListener('touchend', endDrag);
+
+        submitBtn.onclick = () => {
+            let userSemitones = [];
+            let allFilled = true;
+            for(let i=0; i<6; i++) {
+                const mainEl = document.querySelector(`.slot-main[data-index="${i}"]`).firstChild;
+                const signEl = document.querySelector(`.slot-sign[data-index="${i}"]`).firstChild;
+                if (!mainEl) { allFilled = false; break; }
+                const mainText = mainEl.textContent;
+                const signText = signEl ? signEl.textContent : "";
+                let combined = (signText === "♮" || signText === "") ? mainText : (signText + mainText);
+                const val = CHROMATIC_INDEX[combined] !== undefined ? CHROMATIC_INDEX[combined] : CHROMATIC_INDEX[mainText];
+                userSemitones.push(val);
+            }
+            if (!allFilled) {
+                questionText.textContent = "⚠️ 封印需要六個音符才能完整！";
+                playSound(200); return;
+            }
+            if (JSON.stringify(userSemitones) === JSON.stringify(currentQuestion.correctSemitones)) {
+                score += 10; scoreDisplay.textContent = score;
+                playSound(880);
+
+                // 檢查是否達到 100 分
+                if (score >= 100 && !earlyFinishPrompted) {
+                    earlyFinishPrompted = true;
+                    showEarlyFinishOption();
+                } else {
+                    questionText.textContent = "✨ 完美排列！正在載入下一個機關...";
+                    setTimeout(nextQuestion, 1200);
+                }
+            } else {
+                document.getElementById('game-container').classList.add('shake');
+                setTimeout(() => document.getElementById('game-container').classList.remove('shake'), 500);
+                playSound(150);
+                questionText.textContent = "❌ 聲響不諧和，檢查升降號的位置！";
+            }
+        };
+
+        function showEarlyFinishOption() {
+            earlyFinishDialog.classList.remove('hidden');
+            // 暫停計時
+            clearInterval(timerInterval);
+        }
+
+        document.getElementById('btn-finish-now').onclick = () => {
+            earlyFinishDialog.classList.add('hidden');
+            endGame();
+        };
+
+        document.getElementById('btn-keep-playing').onclick = () => {
+            earlyFinishDialog.classList.add('hidden');
+            startTimer(); // 恢復計時
+            nextQuestion();
+        };
+
+        function endGame() {
+            clearInterval(timerInterval);
+            document.getElementById('final-stats').classList.remove('hidden');
+            document.getElementById('game-info').classList.add('hidden');
+            document.getElementById('final-score').textContent = score;
+            const resultMsg = document.getElementById('result-msg');
+            if (score >= 80) {
+                resultMsg.textContent = score >= 100 ? "你簡直是音階大師！封印被瞬間瓦解！" : "恭喜達成！叢林大門已為你敞開。";
+                playArea.classList.add('hidden');
+                trashCan.classList.add('hidden');
+                earlyFinishDialog.classList.add('hidden');
+                jungleGate.classList.add('active');
+                playSound(1046);
+            } else {
+                resultMsg.textContent = "能量不夠解開大門，再精進你的音階理論吧！";
+            }
+            overlay.classList.remove('hidden');
+        }
+
+        initSlots();
+    </script>
+</body>
+</html>
